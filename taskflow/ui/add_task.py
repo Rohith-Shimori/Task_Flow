@@ -6,6 +6,7 @@ Includes professional validation logic and utilizes custom UI components.
 import customtkinter as ctk
 from tkinter import messagebox
 from core.task_manager import add_task
+from utils.helpers import validate_all_task_fields
 from typing import Callable, Optional
 
 class AddTask:
@@ -69,25 +70,41 @@ class AddTask:
         self.save_btn.pack(pady=(30, 10))
 
     def validate_and_save(self):
-        """Performs input validation before persisting the task."""
+        """Performs comprehensive input validation before persisting the task."""
         title = self.title_entry.get().strip()
+        description = self.description_entry.get().strip()
         deadline = self.deadline_entry.get().strip()
+        duration = self.duration_entry.get().strip() or "0"
+        priority = self.priority_cb.get()
         
-        if not title:
-            messagebox.showwarning("Incomplete Data", "Task Name is required.")
-            return
-            
-        # Basic validation for deadline format could be added here
-        
-        add_task(
+        # Perform comprehensive validation
+        is_valid, error_msg = validate_all_task_fields(
             title=title,
-            description=self.description_entry.get().strip(),
+            description=description,
             deadline=deadline,
-            duration=self.duration_entry.get().strip() or "0",
-            priority=self.priority_cb.get()
+            duration=duration,
+            priority=priority
         )
         
-        if self.on_save:
-            self.on_save()
+        if not is_valid:
+            messagebox.showwarning("Validation Error", error_msg)
+            return
+        
+        try:
+            add_task(
+                title=title,
+                description=description,
+                deadline=deadline,
+                duration=duration,
+                priority=priority
+            )
             
-        self.window.destroy()
+            messagebox.showinfo("Success", f"Task '{title}' created successfully!")
+            
+            if self.on_save:
+                self.on_save()
+                
+            self.window.destroy()
+            
+        except Exception as e:
+            messagebox.showerror("Error", f"Failed to save task: {str(e)}")

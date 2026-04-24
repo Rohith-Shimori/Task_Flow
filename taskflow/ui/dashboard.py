@@ -5,9 +5,13 @@ Displays a prioritized list of tasks with interactive checkboxes and smart remin
 """
 import customtkinter as ctk
 from tkinter import messagebox
+import logging
 from core.task_manager import load_tasks, toggle_task
 from core.scheduler import generate_schedule
 from ui.add_task import AddTask
+from ui.inbox import Inbox
+
+logger = logging.getLogger(__name__)
 
 class Dashboard:
     """
@@ -44,44 +48,82 @@ class Dashboard:
         )
         self.add_btn.pack(fill="x", padx=20, pady=10)
         
+        # Button row for additional actions
+        button_row = ctk.CTkFrame(self.frame, fg_color="transparent")
+        button_row.pack(fill="x", padx=20, pady=(0, 10))
+        
         self.reminder_btn = ctk.CTkButton(
-            self.frame, 
-            text="Check Smart Reminders", 
+            button_row, 
+            text="🔔 Reminders", 
             command=self.check_reminders,
-            font=("Manrope", 12),
-            fg_color="transparent",
-            text_color="#64748B",
-            hover_color="#F1F5F9"
+            font=("Manrope", 11, "bold"),
+            height=35,
+            fg_color="#F59E0B",
+            hover_color="#D97706"
         )
-        self.reminder_btn.pack(pady=(0, 20))
+        self.reminder_btn.pack(side="left", padx=5)
+        
+        self.inbox_btn = ctk.CTkButton(
+            button_row,
+            text="✓ Archive", 
+            command=self.open_inbox,
+            font=("Manrope", 11, "bold"),
+            height=35,
+            fg_color="#10B981",
+            hover_color="#059669"
+        )
+        self.inbox_btn.pack(side="left", padx=5)
         
         self.refresh()
     
     def open_add_task(self):
         """Launches the modal AddTask window and ensures the dashboard refreshes on close."""
-        add_win = AddTask(self.root, on_save=self.refresh)
+        try:
+            add_win = AddTask(self.root, on_save=self.refresh)
+        except Exception as e:
+            logger.error(f"Error opening add task window: {e}")
+            messagebox.showerror("Error", f"Failed to open add task window: {str(e)}")
+    
+    def open_inbox(self):
+        """Launches the Inbox window to view completed tasks."""
+        try:
+            inbox = Inbox(self.root, on_close=self.refresh)
+        except Exception as e:
+            logger.error(f"Error opening inbox: {e}")
+            messagebox.showerror("Error", f"Failed to open archive: {str(e)}")
     
     def refresh(self):
         """Clears and rebuilds the task list from persisted data."""
-        # Clear existing task widgets
-        for widget in self.task_container.winfo_children():
-            widget.destroy()
-            
-        tasks = load_tasks()
-        schedule = generate_schedule(tasks)
+        try:
+            # Clear existing task widgets
+            for widget in self.task_container.winfo_children():
+                widget.destroy()
+                
+            tasks = load_tasks()
+            schedule = generate_schedule(tasks)
 
-        if not schedule:
-            no_task_lbl = ctk.CTkLabel(
-                self.task_container, 
-                text="No pending tasks. Great job!", 
-                font=("Manrope", 13),
-                text_color="gray"
+            if not schedule:
+                no_task_lbl = ctk.CTkLabel(
+                    self.task_container, 
+                    text="No pending tasks. Great job! 🎉", 
+                    font=("Manrope", 13),
+                    text_color="gray"
+                )
+                no_task_lbl.pack(pady=40)
+                return
+
+            for item in schedule:
+                self._create_task_item(item)
+                
+        except Exception as e:
+            logger.error(f"Error refreshing dashboard: {e}")
+            error_lbl = ctk.CTkLabel(
+                self.task_container,
+                text=f"Error loading tasks: {str(e)}",
+                font=("Manrope", 12),
+                text_color="#EF4444"
             )
-            no_task_lbl.pack(pady=40)
-            return
-
-        for item in schedule:
-            self._create_task_item(item)
+            error_lbl.pack(pady=20)
             
     def _create_task_item(self, item: dict):
         """Helper to build an individual interactive task row."""
@@ -109,19 +151,24 @@ class Dashboard:
 
     def _toggle_completion(self, task_id: int):
         """Updates task state and refreshes view."""
-        # For simplicity in this demo, once checked it disappears from 'pending'
-        toggle_task(task_id, True)
-        self.root.after(200, self.refresh) # Slight delay for visual feedback
+        try:
+            toggle_task(task_id, True)
+            self.root.after(200, self.refresh) # Slight delay for visual feedback
+        except Exception as e:
+            logger.error(f"Error toggling task {task_id}: {e}")
+            messagebox.showerror("Error", f"Failed to mark task as complete: {str(e)}")
 
     def check_reminders(self):
-        """Basic smart reminder logic to highlight high priority tasks."""
-        tasks = load_tasks()
-        high_priority = [t['title'] for t in tasks if t['priority'] == "High" and not t['completed']]
-        
-        if high_priority:
-            messagebox.showinfo(
-                "Smart Reminders", 
-                f"Action Required:\n\n- " + "\n- ".join(high_priority)
-            )
-        else:
-            messagebox.showinfo("Smart Reminders", "You're all caught up on critical tasks!")
+        """Smart reminder logic to highlight high priority tasks."""
+        try:
+            tasks = load_tasks()
+            high_priority = [t['title'] for t in tasks if t['priority'] == "High" and not t.get('completed', False)]
+            
+            if high_priority:
+                message = "🚨 Action Required:\n\n• " + "\n• ".join(high_priority)
+                messagebox.showinfo("Smart Reminders", message)
+            else:
+                messagebox.showinfo("Smart Reminders", "✓ You're all caught up on critical tasks!")
+        except Exception as e:
+            logger.error(f"Error checking reminders: {e}")
+            messagebox.showerror("Error", f"Failed to check reminders: {str(e)}")
